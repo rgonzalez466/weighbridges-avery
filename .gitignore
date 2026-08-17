@@ -1,0 +1,10 @@
+node_modules/
+dist/
+frontend/dist/
+frontend/node_modules/
+.env
+*.log
+captures/*.jsonl
+!captures/.gitkeep
+.DS_Store
+Thumbs.db
