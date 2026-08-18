@@ -26,6 +26,7 @@ function testConfig(overrides: Partial<AppConfig["serial"]> = {}): AppConfig {
     frame: { strategy: "terminator", terminator: "\r\n", stripTerminator: true },
     decoder: { type: "raw", zm305: { grossPattern: "", tarePattern: "", netPattern: "", motionPattern: "", defaultUnit: "" }, customPattern: "" },
     captureDirectory: "./captures",
+    captureTimerSeconds: 5,
     simulator: { enabled: false, intervalMs: 1000 }
   };
 }

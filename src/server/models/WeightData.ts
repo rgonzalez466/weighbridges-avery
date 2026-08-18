@@ -21,6 +21,21 @@ export interface WeightData {
   source: DataSource;
 }
 
+export type CaptureState = "capturing" | "captured";
+
+/**
+ * WeightData enriched with the CAPTURE_TIMER-derived capture state (see
+ * AppState). This is an application-level, cross-message concept - not
+ * something any single decoded frame can know on its own - so it's kept
+ * out of WeightData/WeightDecoder and only added at the point AppState
+ * broadcasts a weight update.
+ */
+export interface WeightUpdate extends WeightData {
+  captureState: CaptureState;
+  /** How long (ms) the value has held unchanged and stable, for display/debugging. */
+  stableForMs: number;
+}
+
 /**
  * Outcome of attempting to decode a single framed message. Undecodable
  * messages are never discarded - they are reported with a reason so the

@@ -1,12 +1,17 @@
-import type { WeightData } from "../types";
+import type { WeightUpdate } from "../types";
 
 function fmt(value: number | null): string {
   return value === null || value === undefined ? "--" : value.toLocaleString();
 }
 
-export function LiveWeightPanel({ weight, decoder }: { weight: WeightData | null; decoder: string }) {
+export function LiveWeightPanel({ weight, decoder }: { weight: WeightUpdate | null; decoder: string }) {
   const stableClass = weight?.stable === true ? "status-stable" : weight?.stable === false ? "status-unstable" : "status-unknown";
   const stableText = weight?.stable === true ? "STABLE" : weight?.stable === false ? "UNSTABLE" : "--";
+
+  const captureClass =
+    weight?.captureState === "captured" ? "status-stable" : weight?.captureState === "capturing" ? "status-unstable" : "status-unknown";
+  const captureText =
+    weight?.captureState === "captured" ? "WEIGHT CAPTURED" : weight?.captureState === "capturing" ? "CAPTURING WEIGHT..." : "--";
 
   return (
     <div className="panel">
@@ -38,6 +43,10 @@ export function LiveWeightPanel({ weight, decoder }: { weight: WeightData | null
         <div className={`weight-tile status-tile ${stableClass}`}>
           <div className="weight-label">Status</div>
           <div className="weight-value">{stableText}</div>
+        </div>
+        <div className={`weight-tile status-tile ${captureClass}`}>
+          <div className="weight-label">Capture</div>
+          <div className="weight-value">{captureText}</div>
         </div>
       </div>
       <div className="meta-row">

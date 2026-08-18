@@ -60,6 +60,7 @@ const envSchema = z.object({
   CUSTOM_DECODER_PATTERN: z.string().default(""),
 
   CAPTURE_DIRECTORY: z.string().default("./captures"),
+  CAPTURE_TIMER: intString(5).pipe(z.number().int().positive()),
 
   SIMULATOR_ENABLED: boolString,
   SIMULATOR_INTERVAL_MS: intString(1000).pipe(z.number().int().positive())
@@ -108,6 +109,7 @@ export interface AppConfig {
   };
 
   captureDirectory: string;
+  captureTimerSeconds: number;
 
   simulator: {
     enabled: boolean;
@@ -188,6 +190,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       customPattern: e.CUSTOM_DECODER_PATTERN
     },
     captureDirectory: e.CAPTURE_DIRECTORY,
+    captureTimerSeconds: e.CAPTURE_TIMER,
     simulator: {
       enabled: e.SIMULATOR_ENABLED,
       intervalMs: e.SIMULATOR_INTERVAL_MS

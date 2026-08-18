@@ -52,6 +52,7 @@ function testConfig(captureDirectory: string): AppConfig {
       customPattern: ""
     },
     captureDirectory,
+    captureTimerSeconds: 5,
     simulator: { enabled: false, intervalMs: 1000 }
   };
 }

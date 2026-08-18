@@ -1,7 +1,7 @@
 import type { Server as HttpServer } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import type { AppState } from "../AppState.js";
-import type { WeightData } from "../models/WeightData.js";
+import type { WeightUpdate } from "../models/WeightData.js";
 import { createLogger } from "../logging/logger.js";
 
 const log = createLogger("websocket");
@@ -37,13 +37,13 @@ function broadcast(wss: WebSocketServer, type: EventName, payload: unknown): voi
  */
 export function attachWebSocketServer(server: HttpServer, app: AppState): WebSocketServer {
   const wss = new WebSocketServer({ server, path: "/ws" });
-  let lastWeight: WeightData | null = null;
+  let lastWeight: WeightUpdate | null = null;
 
   app.on("serial:status", (status) => broadcast(wss, "serial:status", status));
   app.on("serial:raw", (event) => broadcast(wss, "serial:raw", event));
   app.on("serial:frame", (event) => broadcast(wss, "serial:frame", event));
   app.on("message", (event) => broadcast(wss, "message", event));
-  app.on("weight:update", (weight: WeightData) => {
+  app.on("weight:update", (weight: WeightUpdate) => {
     lastWeight = weight;
     broadcast(wss, "weight:update", weight);
   });

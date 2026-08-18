@@ -8,6 +8,7 @@ import { ReplayEngine, type ReplayStartOptions } from "./replay/ReplayEngine.js"
 import { Simulator } from "./simulator/Simulator.js";
 import { createLogger } from "./logging/logger.js";
 import type { SerialRawEvent } from "./models/SerialEvent.js";
+import type { CaptureState, WeightData } from "./models/WeightData.js";
 
 const log = createLogger("app-state");
 
@@ -51,6 +52,11 @@ export class AppState extends EventEmitter {
     undecodedMessages: 0,
     lastRxAt: null
   };
+
+  // Tracks how long the gross weight has held its current value (with no
+  // decoder-flagged motion) so the UI can distinguish "still settling" from
+  // "held long enough to trust" - see CAPTURE_TIMER.
+  private captureTracking: { value: number | null; since: number } | null = null;
 
   constructor(public readonly config: AppConfig) {
     super();
@@ -98,7 +104,18 @@ export class AppState extends EventEmitter {
       this.emit("message", message);
     });
 
-    this.pipeline.on("weight", (weight) => this.emit("weight:update", weight));
+    this.pipeline.on("weight", (weight: WeightData) => {
+      const { captureState, stableForMs } = this.trackCaptureState(weight);
+      log.info("Weight decoded", {
+        gross: weight.gross,
+        tare: weight.tare,
+        net: weight.net,
+        unit: weight.unit,
+        stable: weight.stable,
+        captureState
+      });
+      this.emit("weight:update", { ...weight, captureState, stableForMs });
+    });
 
     this.capture.on("status", (status) => this.emit("capture:status", status));
     this.replay.on("status", (status) => this.emit("replay:status", status));
@@ -125,6 +142,26 @@ export class AppState extends EventEmitter {
 
   private resetStats(): void {
     this.stats = { bytesReceived: 0, framesReceived: 0, decodedMessages: 0, undecodedMessages: 0, lastRxAt: null };
+    this.captureTracking = null;
+  }
+
+  /**
+   * A reading counts as "held" only while its gross value stays the same
+   * AND the decoder hasn't flagged motion. Either changing resets the
+   * clock. Once held for CAPTURE_TIMER seconds, the reading is "captured".
+   */
+  private trackCaptureState(weight: WeightData): { captureState: CaptureState; stableForMs: number } {
+    const now = Date.now();
+    const motionUnstable = weight.stable === false;
+
+    if (!this.captureTracking || this.captureTracking.value !== weight.gross || motionUnstable) {
+      this.captureTracking = { value: weight.gross, since: now };
+    }
+
+    const stableForMs = now - this.captureTracking.since;
+    const captureState: CaptureState =
+      stableForMs >= this.config.captureTimerSeconds * 1000 ? "captured" : "capturing";
+    return { captureState, stableForMs };
   }
 
   async connectSerial(): Promise<void> {

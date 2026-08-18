@@ -69,3 +69,41 @@ describe("Zm305Decoder (synthetic fixtures)", () => {
     expect(decoder.decode(frame)).toEqual({ gross: 100, tare: null, net: null, unit: "lb", stable: true });
   });
 });
+
+/**
+ * REAL CAPTURE fixtures, taken from a genuine ZM305 continuous-output
+ * capture (2026-08-18, 9600/8/N/1). The indicator repeats an unlabeled
+ * frame roughly every 500ms: STX + right-padded weight + unit + a 2-digit
+ * trailing field of unknown purpose + CRLF + a lone EOT byte. There are no
+ * separate Tare/Net fields in this stream, so only gross decodes here -
+ * per the "no fabricated values" rule, tare/net correctly stay null.
+ */
+describe("Zm305Decoder (real ZM305 continuous-output capture)", () => {
+  const decoder = new Zm305Decoder({
+    ...defaultOptions,
+    grossPattern: "(-?\\d+(?:\\.\\d+)?)\\s*(kg|lb|oz|g|t)\\b"
+  });
+
+  it("decodes the gross weight frame for an 80kg load", () => {
+    // Framed message as produced by SerialBuffer (STX retained, CRLF stripped).
+    const frame = Buffer.from("\x02      80kg 99");
+    expect(decoder.decode(frame)).toEqual({ gross: 80, tare: null, net: null, unit: "kg", stable: true });
+  });
+
+  it("decodes the gross weight frame for an empty (0kg) scale", () => {
+    const frame = Buffer.from("\x02      00kg 99");
+    expect(decoder.decode(frame)).toEqual({ gross: 0, tare: null, net: null, unit: "kg", stable: true });
+  });
+
+  it("decodes correctly even with the leading EOT+STX bleed from the prior frame boundary", () => {
+    // SerialBuffer frames on CRLF only, so every frame after the first
+    // carries the previous cycle's trailing EOT (0x04) plus the next STX.
+    const frame = Buffer.from("\x04\x02      80kg 99");
+    expect(decoder.decode(frame)).toEqual({ gross: 80, tare: null, net: null, unit: "kg", stable: true });
+  });
+
+  it("returns null for the lone trailing EOT byte frame (expected, not an error)", () => {
+    const frame = Buffer.from("\x04");
+    expect(decoder.decode(frame)).toBeNull();
+  });
+});

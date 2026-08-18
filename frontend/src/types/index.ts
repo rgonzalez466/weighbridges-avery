@@ -75,6 +75,13 @@ export interface WeightData {
   source: DataSource;
 }
 
+export type CaptureState = "capturing" | "captured";
+
+export interface WeightUpdate extends WeightData {
+  captureState: CaptureState;
+  stableForMs: number;
+}
+
 export type DecodeStatus = "decoded" | "undecoded";
 
 export interface DecodedMessage {
@@ -110,12 +117,12 @@ export interface SerialFrameEvent {
 }
 
 export type WsMessage =
-  | { type: "system:snapshot"; payload: { status: AppStatus; lastWeight: WeightData | null } }
+  | { type: "system:snapshot"; payload: { status: AppStatus; lastWeight: WeightUpdate | null } }
   | { type: "serial:status"; payload: SerialStatus }
   | { type: "serial:raw"; payload: SerialRawEvent }
   | { type: "serial:frame"; payload: SerialFrameEvent }
   | { type: "message"; payload: DecodedMessage }
-  | { type: "weight:update"; payload: WeightData }
+  | { type: "weight:update"; payload: WeightUpdate }
   | { type: "capture:status"; payload: CaptureStatus }
   | { type: "replay:status"; payload: ReplayStatus }
   | { type: "simulator:status"; payload: { running: boolean } };

@@ -7,14 +7,14 @@ import type {
   SerialFrameEvent,
   SerialRawEvent,
   SerialStatus,
-  WeightData,
+  WeightUpdate,
   WsMessage
 } from "../types";
 
 export interface SocketState {
   connected: boolean;
   status: AppStatus | null;
-  lastWeight: WeightData | null;
+  lastWeight: WeightUpdate | null;
   serialStatus: SerialStatus | null;
   captureStatus: CaptureStatus | null;
   replayStatus: ReplayStatus | null;
