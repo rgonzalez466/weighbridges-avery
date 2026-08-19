@@ -6,8 +6,9 @@ Issue AE), or (b) reverse-engineered from a **real, confirmed capture** of the i
 RS232 output, taken during this project on **2026-08-18**. Every claim below is labeled
 **CONFIRMED** (verified against real hardware) or **UNCONFIRMED / OPEN** (a gap, an assumption,
 or something that needs more data to nail down). Do not upgrade an UNCONFIRMED item to fact
-without testing it against a real unit — this exact mistake (trusting the manual's demand-print
-format for continuous output) is what broke the first integration attempt in this project.
+without testing it against a real unit — this exact mistake (assuming the continuous stream would
+spell out the manual's Format #1 field labels verbatim, e.g. matching on the literal word
+`Gross`) is what broke the first integration attempt in this project.
 
 If you are integrating this indicator into a different application, read the whole document
 before writing a decoder — the "Framing recommendation" and "Open items" sections in particular
@@ -29,10 +30,12 @@ The manual repeatedly defers deeper communications/port configuration to a **sep
 password-protected Service menu** and to "your local Avery Weigh-Tronix representative" (see
 manual §5, §7.7 "Remote Display application supervisor menu": *"Configuring the port is done
 through a password protected menu. Contact your supervisor or your local Avery Weigh-Tronix
-representative for more information."*). **This User Instructions manual documents on-demand
-print formats only (§5.1) — it does not document the continuous/streaming RS232 output frame
-layout.** Everything about the continuous stream in this document (§4 onward) comes from a real
-capture, not from the manual.
+representative for more information."*). This indicator is configured to output the General
+Weighing application's default field set, **Format #1** (manual §5.1: Gross / Tare / Net), over
+**continuous output** — it streams readings on its own rather than being polled. **The manual
+only illustrates Format #1 as a print/ticket sample (§5.1) — it does not document the byte-level
+continuous/streaming RS232 frame layout this integration actually uses.** Everything about the
+continuous stream in this document (§4 onward) comes from a real capture, not from the manual.
 
 ---
 
@@ -75,18 +78,20 @@ this unit since 9600 8N1 already worked).
 
 ---
 
-## 4. How data arrives: continuous, unsolicited streaming
+## 4. How data arrives: continuous output, Format #1
 
-The ZM305 in its current configuration **pushes** a weight reading on its own, roughly **every
-500ms**, without being polled or sent any command. This was confirmed by simply opening the port
-and observing continuous incoming bytes with nothing transmitted to the indicator (TX was never
-used in this project — the connection is receive-only in this integration).
+The ZM305 is configured for **continuous output**: it **pushes** a weight reading on its own,
+roughly **every 500ms**, without being polled or sent any command. This was confirmed by simply
+opening the port and observing continuous incoming bytes with nothing transmitted to the
+indicator (TX was never used in this project — the connection is receive-only in this
+integration).
 
-This is a genuinely different data model from the manual's documented **on-demand print**
-formats (§5.1 "Default print formats" — e.g. `Gross 3000 lb` / `Tare 1000 lb` / `Net 2000 lb`),
-which are only sent when the indicator's **PRINT** key is pressed or a setpoint/print trigger
-fires. **Do not use the §5.1 formats as your decoder's expected input** — they describe a
-different transmission mode than what a freshly-connected serial listener will actually see.
+The field set being output is the General Weighing application's default, **Format #1** (manual
+§5.1: Gross / Tare / Net). The manual only shows Format #1 as a labeled print/ticket sample
+(`Gross 3000 lb` / `Tare 1000 lb` / `Net 2000 lb`) — it does **not** show what that data looks
+like encoded for continuous RS232 transmission. **Do not expect the literal label text from the
+§5.1 sample to appear on the wire** — the real byte-level encoding (§5) is a compact, unlabeled
+format, confirmed only by capturing real traffic.
 
 ---
 
@@ -133,23 +138,23 @@ The whole 17-byte cycle takes ~17.7ms to transmit at 9600 8N1 (17 bytes × 10 bi
 baud), but the indicator only sends one cycle roughly every 500ms — i.e. it is **not** transmitting
 at the link's max rate, there's a deliberate pacing/idle gap between cycles.
 
-### 5.3 Cross-reference with the manual's Remote Display format
+### 5.3 Cross-reference with the manual's Format #1
 
-The manual's §5.1 "Remote Display Output (Format #7)" print sample is structurally the closest
-documented analog:
+The manual's §5.1 "General App. Default (Format #1)" is the field set configured on this
+indicator:
 
 ```
-1000 lb G
+Gross 3000 lb
+Tare  1000 lb
+Net   2000 lb
 ```
 
-(value, space, unit, space, single-letter mode code — `G` for Gross, presumably `N` for Net).
-The real captured stream is conceptually similar (value + unit + a short trailing code) but
-**does not match this exactly** — the trailing code observed is the numeric `99`, not a `G`/`N`
-letter, and the value/unit ordering and padding differ. This suggests the unit's actual runtime
-configuration (SETUP menu → port config / continuous output, password-protected, not accessed
-in this project) is set to a mode not explicitly illustrated in the User Instructions manual, or
-`99` encodes something the manual's basic remote-display example doesn't cover (see §7).
-Treat this as a useful hint for further investigation, not as confirmation of what `99` means.
+That sample confirms *which fields* the indicator is set up to output (Gross / Tare / Net), but
+only as a labeled print/ticket illustration — it is not the wire-level encoding. The real
+continuous stream carries just the one weight value (§5.2), not the labeled three-line text, and
+adds its own framing (`STX`...`kg`...`99`...`CRLF EOT`) that the manual doesn't show anywhere.
+Treat the manual's Format #1 sample as confirmation of the configured field set only — the actual
+byte-level encoding is only known from the real capture in §5.2.
 
 ---
 
@@ -167,10 +172,10 @@ ZM305_GROSS_PATTERN=(-?\d+(?:\.\d+)?)\s*(kg|lb|oz|g|t)\b
 ```
 
 This intentionally does **not** anchor to the start of the message or require the literal word
-`Gross` (unlike the manual-derived default that ships for demand-print mode) — it just looks for
-the first `<number><optional whitespace><unit>` substring anywhere in the frame. That makes it
-robust to leading control-character noise (see §6.2) without needing to special-case STX/EOT in
-the decoder.
+`Gross` (the manual's Format #1 label text, per §5.3, is never reproduced verbatim on the wire)
+— it just looks for the first `<number><optional whitespace><unit>` substring anywhere in the
+frame. That makes it robust to leading control-character noise (see §6.2) without needing to
+special-case STX/EOT in the decoder.
 
 Real, confirmed capture fixtures and their expected decode output are in
 `src/server/decoders/Zm305Decoder.test.ts`, under the `"Zm305Decoder (real ZM305
@@ -226,14 +231,13 @@ any of them:
    padding shrinks as digits grow) or the message simply gets longer is unconfirmed.
 3. **Negative weights and decimal weights.** Never observed in a real capture. The regex above
    optimistically supports both (`-?` and an optional decimal point), matching the pattern this
-   project already uses for the demand-print format, but this is unverified against real
+   project already uses elsewhere in its decoder config, but this is unverified against real
    continuous-stream output.
-4. **Tare and Net are never transmitted in this streaming mode.** Only one weight value comes
-   through per cycle. If your application needs Tare/Net live, you'll need to either: (a) find
-   and enable a different continuous-output mode via the indicator's password-protected port
-   config menu (manual §7.7 references this but doesn't document its contents), or (b) trigger
-   on-demand prints (manual §5.1 `Gross`/`Tare`/`Net` format) via the **PRINT** key or a setpoint,
-   which is a different transmission model than the continuous stream documented here.
+4. **Tare and Net are never transmitted in this continuous stream**, even though Format #1
+   nominally includes all three fields (Gross / Tare / Net, manual §5.1). Only one weight value
+   comes through per cycle. If your application needs Tare/Net live, you'll need to find and
+   enable a different continuous-output configuration via the indicator's password-protected port
+   config menu (manual §7.7 references this menu but doesn't document its contents).
 5. **Motion/instability flagging.** No motion marker (e.g. `?`, `Motion`) has ever been observed
    in a real capture — the continuous stream may not signal in-motion status at all in this mode.
    This project's decoder has a configurable `ZM305_MOTION_PATTERN` for this, but it's never
@@ -271,8 +275,8 @@ a byte-exact protocol spec).
 - [ ] Expect **unsolicited pushes every ~500ms**, not request/response (§4).
 - [ ] Each cycle is `STX + <padded weight><unit> <2-digit field> CRLF EOT` (§5.2).
 - [ ] Extract weight with a `(-?\d+(?:\.\d+)?)\s*(kg|lb|oz|g|t)\b` style pattern; don't anchor to
-      the start of the frame, and don't require the manual's `Gross`/`Tare`/`Net` labels — those
-      belong to a different (on-demand print) transmission mode (§6.1).
+      the start of the frame, and don't require the manual's `Gross`/`Tare`/`Net` labels — the
+      continuous Format #1 stream never reproduces them verbatim (§6.1).
 - [ ] Decide your own framing strategy; consider terminating on `EOT` (`0x04`) rather than `CRLF`
       to avoid a spurious empty frame per cycle (§6.2).
 - [ ] Do not assume Tare/Net will ever arrive in this mode (§7, item 4).
